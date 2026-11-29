@@ -1,20 +1,31 @@
-Student Complaint Tracking System - combined project
+Student Complaint Tracking System - project notes
 
-Open StudentComplaintTracking.sln in Visual Studio.
-Required workload: .NET desktop development.
-Target framework: .NET 10 (Windows).
+HOW TO RUN
+1. Open StudentComplaintTracking.sln in Visual Studio 2022.
+   Required workloads: ".NET desktop development" and "Data storage and processing"
+   (the second one installs SQL Server LocalDB).
+2. Press F5. NuGet restores Microsoft.Data.SqlClient automatically.
+3. On the first start the application creates the database StudentComplaintDB
+   (tables, keys and sample data) by running Database\StudentComplaintDB.sql.
+   The data stays in the database between runs.
 
+Target framework: .NET 8 (Windows).
 Startup form: LoginForm (Program.cs).
 
-Student flow:
-1. Select Student.
-2. Enter a non-empty Student ID and password.
-3. Click Login to open StudentDashboard.
+DEMO LOGINS
+  Student: S1001 ... S1010      password: student123
+  Admin:   admin                password: admin123
 
-Important: the supplied source did not include a student authentication/database service.
-The Login button therefore checks that both fields are filled, then opens the dashboard.
-It does not verify whether the ID/password are valid.
+DATABASE
+- Script: Database\StudentComplaintDB.sql (can also be run by hand in SSMS; it recreates the database).
+- Default connection: Server=(localdb)\MSSQLLocalDB;Database=StudentComplaintDB;Integrated Security=True
+- Another server: set the environment variable COMPLAINTS_DB_SERVER (for example .\SQLEXPRESS)
+  before starting Visual Studio, or COMPLAINTS_DB_CONNECTION with a full connection string.
+- All database code is in the Data folder (ADO.NET: SqlConnection, SqlCommand, SqlDataReader,
+  SqlDataAdapter, DataTable, BindingSource, parameterized queries, transactions).
 
-Admin Login remains in the project. The Student Dashboard no longer displays
-Admin Dashboard or Manage Complaints buttons, and the remaining sidebar buttons
-have been repositioned.
+NAVIGATION
+  Login -> Student Dashboard -> Submit Complaint / My Complaints
+  Login -> Admin Login -> Admin Dashboard -> Manage Complaints
+
+See the README.md in the repository root for the full feature list and a test checklist.

@@ -1,7 +1,10 @@
 using System;
 using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
+using Microsoft.Data.SqlClient;
 using Student_Dashboard;
+using StudentComplaintTracking.Data;
 using StudentComplaintTracking.Gdi;
 
 namespace StudentComplaints
@@ -18,11 +21,29 @@ namespace StudentComplaints
             InitializeComponent();
             btnMyComplaints.Click += btnMyComplaints_Click;
 
-            // TODO: replace with the logged-in student's real data
-            txtStudentName.Text = "Ahmed Hassan";
-            txtStudentId.Text = "S1001";
+            // The logged-in student
+            txtStudentName.Text = Session.StudentName ?? "";
+            txtStudentId.Text = Session.StudentId ?? "";
 
+            LoadCategories();
             SetupGraphics();
+        }
+
+        /// <summary>Data binding: the Category list comes from the Categories table.</summary>
+        private void LoadCategories()
+        {
+            try
+            {
+                cmbCategory.Items.Clear(); // remove the fixed list from the designer; the database list replaces it
+                cmbCategory.DataSource = ComplaintRepository.GetCategories();
+                cmbCategory.DisplayMember = "Name";
+                cmbCategory.ValueMember = "CategoryId";
+                cmbCategory.SelectedIndex = -1;
+            }
+            catch (SqlException ex)
+            {
+                DbErrors.Show(this, "The category list could not be loaded.", ex);
+            }
         }
 
         // ───────────── GDI+ / Graphics / Visualization ─────────────
@@ -101,10 +122,11 @@ namespace StudentComplaints
         {
             string title = txtTitle.Text.Trim();
             string description = txtDescription.Text.Trim();
-            string category = cmbCategory.SelectedItem?.ToString();
-            string priority = cmbPriority.SelectedItem?.ToString();
+            string priority = cmbPriority.SelectedItem?.ToString() ?? "";
+            string attachment = txtAttachment.Text.Trim();
 
-            if (string.IsNullOrEmpty(title) || string.IsNullOrEmpty(category) ||
+            // 1) Required fields
+            if (string.IsNullOrEmpty(title) || cmbCategory.SelectedIndex < 0 ||
                 string.IsNullOrEmpty(priority) || string.IsNullOrEmpty(description))
             {
                 lblError.Text = "Please fill in all required fields (*).";
@@ -112,20 +134,59 @@ namespace StudentComplaints
                 return;
             }
 
+            // 2) Formats and ranges
+            if (title.Length < 5)
+            {
+                lblError.Text = "The title must be at least 5 characters.";
+                lblError.Visible = true;
+                return;
+            }
+
+            if (description.Length < 10)
+            {
+                lblError.Text = "Please describe the problem in at least 10 characters.";
+                lblError.Visible = true;
+                return;
+            }
+
+            if (description.Length > 2000)
+            {
+                lblError.Text = "The description can be at most 2000 characters.";
+                lblError.Visible = true;
+                return;
+            }
+
+            if (attachment.Length > 0 && !File.Exists(attachment))
+            {
+                lblError.Text = "The selected attachment file was not found.";
+                lblError.Visible = true;
+                return;
+            }
+
+            if (Session.StudentId == null)
+            {
+                lblError.Text = "You are not logged in. Please log in again.";
+                lblError.Visible = true;
+                return;
+            }
+
             lblError.Visible = false;
 
-            // TODO: save to your database / list, e.g.
-            // var complaint = new Complaint {
-            //     Title = title, Category = category, Priority = priority,
-            //     Description = description, Status = "New",
-            //     Student = txtStudentName.Text, Submitted = DateTime.Now,
-            //     Attachment = txtAttachment.Text
-            // };
-            // ComplaintService.Add(complaint);
+            // 3) Save to the database (INSERT complaint + first history row in one transaction)
+            try
+            {
+                int categoryId = Convert.ToInt32(cmbCategory.SelectedValue);
+                int newId = ComplaintRepository.Insert(Session.StudentId, categoryId, title, description, priority, attachment);
 
-            MessageBox.Show("Your complaint has been submitted successfully.",
-                            "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            ClearForm();
+                MessageBox.Show("Your complaint has been submitted successfully." + Environment.NewLine +
+                                "Complaint ID: C" + newId.ToString("000"),
+                                "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ClearForm();
+            }
+            catch (SqlException ex)
+            {
+                DbErrors.Show(this, "Your complaint could not be saved. Nothing was changed.", ex);
+            }
         }
 
         private void btnClear_Click(object sender, EventArgs e) => ClearForm();

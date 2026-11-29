@@ -1,4 +1,7 @@
+using System.Text.RegularExpressions;
+using Microsoft.Data.SqlClient;
 using Student_Dashboard;
+using StudentComplaintTracking.Data;
 using StudentComplaintTracking.Gdi;
 namespace WinFormsApp1
 {
@@ -75,6 +78,8 @@ namespace WinFormsApp1
 
         public void ReturnToLogin()
         {
+            Session.SignOutAdmin();
+
             if (_adminLoginForm != null && !_adminLoginForm.IsDisposed)
                 _adminLoginForm.Hide();
             if (_adminDashboardForm != null && !_adminDashboardForm.IsDisposed)
@@ -98,8 +103,11 @@ namespace WinFormsApp1
 
         private void btnLogin_Click(object sender, EventArgs e)
         {
-            if (string.IsNullOrWhiteSpace(textBox1.Text) ||
-                string.IsNullOrWhiteSpace(txtPassword.Text))
+            string studentId = textBox1.Text.Trim();
+            string password = txtPassword.Text;
+
+            // 1) Input validation (before touching the database)
+            if (string.IsNullOrWhiteSpace(studentId) || string.IsNullOrWhiteSpace(password))
             {
                 MessageBox.Show(
                     "Please enter your Student ID and password.",
@@ -109,11 +117,49 @@ namespace WinFormsApp1
                 return;
             }
 
-            // The supplied project does not contain student credential verification.
-            // After the required fields are entered, open the Student Dashboard.
-            if (_studentDashboard == null || _studentDashboard.IsDisposed)
-                _studentDashboard = new StudentDashboard(this);
+            if (!Regex.IsMatch(studentId, "^[A-Za-z0-9]{1,20}$"))
+            {
+                MessageBox.Show(
+                    "The Student ID can contain only letters and digits (up to 20 characters), for example S1001.",
+                    "Invalid Student ID",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                textBox1.Focus();
+                return;
+            }
 
+            // 2) Check the credentials in the Students table
+            UserInfo? student;
+            try
+            {
+                student = AuthService.ValidateStudent(studentId, password);
+            }
+            catch (SqlException ex)
+            {
+                DbErrors.Show(this, "The login could not be checked.", ex);
+                return;
+            }
+
+            if (student == null)
+            {
+                MessageBox.Show(
+                    "The Student ID or the password is incorrect.",
+                    "Login failed",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                txtPassword.Clear();
+                txtPassword.Focus();
+                return;
+            }
+
+            // 3) Open a fresh dashboard for this student
+            Session.SignInStudent(student);
+            txtPassword.Clear();
+
+            if (_studentDashboard != null && !_studentDashboard.IsDisposed)
+                _studentDashboard.DisposeWithChildren();
+
+            _studentDashboard = new StudentDashboard(this);
             _studentDashboard.Show();
             _studentDashboard.Activate();
             this.Hide();

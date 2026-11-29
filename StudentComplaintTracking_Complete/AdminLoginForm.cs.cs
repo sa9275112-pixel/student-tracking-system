@@ -5,6 +5,8 @@ using System.Data;
 using System.Drawing;
 using System.Text;
 using System.Windows.Forms;
+using Microsoft.Data.SqlClient;
+using StudentComplaintTracking.Data;
 using StudentComplaintTracking.Gdi;
 
 namespace WinFormsApp1
@@ -48,8 +50,10 @@ namespace WinFormsApp1
 
         private void btnAdminLogin_Click(object sender, EventArgs e)
         {
-            if (string.IsNullOrWhiteSpace(textBox1.Text) ||
-                string.IsNullOrWhiteSpace(txtAdminPassword.Text))
+            string username = textBox1.Text.Trim();
+            string password = txtAdminPassword.Text;
+
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
             {
                 MessageBox.Show(
                     "Please enter your admin username and password.",
@@ -59,8 +63,40 @@ namespace WinFormsApp1
                 return;
             }
 
-            // No admin credential store or verification rules are included in the supplied project.
-            // Once both fields are filled, continue to the existing Admin Dashboard.
+            if (username.Length > 50)
+            {
+                MessageBox.Show(
+                    "The username can be at most 50 characters.",
+                    "Invalid username",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            // Check the credentials in the Admins table
+            UserInfo? admin;
+            try
+            {
+                admin = AuthService.ValidateAdmin(username, password);
+            }
+            catch (SqlException ex)
+            {
+                DbErrors.Show(this, "The login could not be checked.", ex);
+                return;
+            }
+
+            if (admin == null)
+            {
+                MessageBox.Show(
+                    "The username or the password is incorrect.",
+                    "Login failed",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                txtAdminPassword.Clear();
+                txtAdminPassword.Focus();
+                return;
+            }
+
             if (mainPage == null)
             {
                 MessageBox.Show(
@@ -71,6 +107,8 @@ namespace WinFormsApp1
                 return;
             }
 
+            Session.SignInAdmin(admin);
+            txtAdminPassword.Clear();
             mainPage.ShowAdminDashboard();
             Hide();
         }

@@ -551,7 +551,7 @@ namespace StudentComplaintTracking.Gdi
                     x = m.Left;
                     for (int c = 0; c < columns.Count; c++)
                     {
-                        string text = rows[nextRow].Cells[columns[c].Index].Value?.ToString() ?? "";
+                        string text = rows[nextRow].Cells[columns[c].Index].FormattedValue?.ToString() ?? "";
                         string header = columns[c].HeaderText.ToLowerInvariant();
                         var cell = Rectangle.Round(new RectangleF(x, y, widths[c], rowHeight));
                         if (header == "status" && text.Length > 0)

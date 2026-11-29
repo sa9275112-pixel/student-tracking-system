@@ -1,4 +1,7 @@
+using System.Data;
+using Microsoft.Data.SqlClient;
 using StudentComplaints;
+using StudentComplaintTracking.Data;
 using StudentComplaintTracking.Forms;
 using StudentComplaintTracking.Gdi;
 namespace Student_Dashboard
@@ -9,6 +12,13 @@ namespace Student_Dashboard
         private SubmitComplaintForm? _submitComplaintForm;
         private MyComplaints? _myComplaintsForm;
 
+        /// <summary>Data binding: the grid shows this BindingSource, which wraps the DataTable loaded from the database.</summary>
+        private readonly BindingSource _recentSource = new BindingSource();
+
+        // Numbers shown in the cards and the progress ring (calculated from the database)
+        private int _totalCount;
+        private int _resolvedCount;
+
         public StudentDashboard(Form? loginForm = null)
         {
             _loginForm = loginForm;
@@ -16,19 +26,62 @@ namespace Student_Dashboard
             btnMyComplaints.Click += btnMyComplaints_Click;
             AddDashboardSections();
 
-            dgvRecentComplaints.Rows.Add(
-                "C001", "Internet Problem", "Technical", "01/11/2026", "Pending");
+            lblWelcome.Text = "Welcome Back, " + (Session.StudentName ?? "Student") + "!";
 
-            dgvRecentComplaints.Rows.Add(
-                "C002", "Course Registration", "Academic", "30/10/2026", "Resolved");
+            // Bind the grid to the database data
+            dgvRecentComplaints.AutoGenerateColumns = false;
+            ComplaintID.DataPropertyName = "Code";
+            Title.DataPropertyName = "Title";
+            Category.DataPropertyName = "Category";
+            Date.DataPropertyName = "SubmittedAt";
+            Date.DefaultCellStyle.Format = "dd/MM/yyyy";
+            Status.DataPropertyName = "Status";
+            dgvRecentComplaints.DataSource = _recentSource;
 
-            dgvRecentComplaints.Rows.Add(
-                "C003", "Student ID Issue", "Administrative", "28/10/2026", "Pending");
-
-            dgvRecentComplaints.Rows.Add(
-                "C004", "Lecture Schedule", "Academic", "25/10/2026", "Resolved");
+            // Reload every time the dashboard becomes visible, so a complaint that was just
+            // submitted (or updated by an admin) is shown immediately.
+            VisibleChanged += (s, e) => { if (Visible) LoadData(); };
 
             SetupGraphics();
+        }
+
+        /// <summary>Loads this student's recent complaints and the three summary numbers from the database.</summary>
+        private void LoadData()
+        {
+            string? studentId = Session.StudentId;
+            if (studentId == null)
+                return;
+
+            try
+            {
+                _recentSource.DataSource = ComplaintRepository.GetForStudent(studentId, 5);
+
+                var byStatus = ComplaintRepository.CountByStatus(studentId).ToDictionary(k => k.Key, k => k.Value);
+                int Get(string status) => byStatus.TryGetValue(status, out int n) ? n : 0;
+
+                _totalCount = byStatus.Values.Sum();
+                _resolvedCount = Get("Resolved");
+
+                label1.Text = _resolvedCount.ToString();                                   // Resolved
+                label2.Text = (Get("New") + Get("Under Review") + Get("In Progress")).ToString(); // Pending
+                label3.Text = _totalCount.ToString();                                      // Total
+
+                pnlMainContent.Invalidate(RingBounds());
+            }
+            catch (SqlException ex)
+            {
+                DbErrors.Show(this, "Your complaints could not be loaded.", ex);
+            }
+        }
+
+        /// <summary>Closes this dashboard together with the screens it opened (used when another user logs in).</summary>
+        public void DisposeWithChildren()
+        {
+            if (_submitComplaintForm != null && !_submitComplaintForm.IsDisposed)
+                _submitComplaintForm.Dispose();
+            if (_myComplaintsForm != null && !_myComplaintsForm.IsDisposed)
+                _myComplaintsForm.Dispose();
+            Dispose();
         }
 
         // ───────────── GDI+ / Graphics / Visualization ─────────────
@@ -52,9 +105,6 @@ namespace Student_Dashboard
             GdiHelpers.AttachBadges(dgvRecentComplaints, Status.Name, GdiHelpers.StatusColor);
 
             pnlMainContent.Paint += pnlMainContent_Paint;
-            dgvRecentComplaints.RowsAdded += (s, e) => pnlMainContent.Invalidate(RingBounds());
-            dgvRecentComplaints.RowsRemoved += (s, e) => pnlMainContent.Invalidate(RingBounds());
-            dgvRecentComplaints.CellValueChanged += (s, e) => pnlMainContent.Invalidate(RingBounds());
         }
 
         private delegate void IconPainter(Graphics g, Rectangle r, Color color);
@@ -73,18 +123,14 @@ namespace Student_Dashboard
         /// <summary>Where the progress ring sits: the free space right of the three cards.</summary>
         private Rectangle RingBounds() => new Rectangle(720, 118, 88, 88);
 
-        /// <summary>Progress ring: share of the recent complaints that are resolved.</summary>
+        /// <summary>Progress ring: share of all of the student's complaints that are resolved (from the database).</summary>
         private void pnlMainContent_Paint(object? sender, PaintEventArgs e)
         {
-            var rows = dgvRecentComplaints.Rows.Cast<DataGridViewRow>().Where(r => !r.IsNewRow).ToList();
-            if (rows.Count == 0) return;
-
-            int resolved = rows.Count(r =>
-                string.Equals(r.Cells[Status.Index].Value?.ToString(), "Resolved", StringComparison.OrdinalIgnoreCase));
+            if (_totalCount == 0) return;
 
             using var captionFont = new Font("Segoe UI", 8.5F);
-            GdiHelpers.DrawProgressRing(e.Graphics, RingBounds(), resolved / (float)rows.Count,
-                GdiHelpers.StatusColor("Resolved"), resolved + " of " + rows.Count + " resolved", captionFont);
+            GdiHelpers.DrawProgressRing(e.Graphics, RingBounds(), _resolvedCount / (float)_totalCount,
+                GdiHelpers.StatusColor("Resolved"), _resolvedCount + " of " + _totalCount + " resolved", captionFont);
         }
 
 
@@ -200,6 +246,8 @@ namespace Student_Dashboard
 
         public void LogoutToLogin()
         {
+            Session.SignOutStudent();
+
             if (_myComplaintsForm != null && !_myComplaintsForm.IsDisposed)
                 _myComplaintsForm.Hide();
 
