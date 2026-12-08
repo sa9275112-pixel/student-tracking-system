@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.Data.SqlClient;
 using StudentComplaintTracking.Data;
 using StudentComplaintTracking.Gdi;
+using StudentComplaintTracking.Network;
 
 namespace StudentComplaintTracking.Forms
 {
@@ -180,7 +181,7 @@ namespace StudentComplaintTracking.Forms
 
         // ───────────── Database: update and delete ─────────────
 
-        private void btnSaveChanges_Click(object? sender, EventArgs e)
+        private async void btnSaveChanges_Click(object? sender, EventArgs e)
         {
             int? complaintId = SelectedComplaintId();
             if (complaintId == null)
@@ -233,8 +234,10 @@ namespace StudentComplaintTracking.Forms
                 int rows = ComplaintRepository.Update(complaintId.Value, status, priority, departmentId,
                     response, notifyStudent, Session.AdminName ?? "Admin");
 
+                string liveNote = await SendLiveNotificationAsync(complaintId.Value, status, notifyStudent ? response : "");
+
                 MessageBox.Show(
-                    rows + " complaint updated." + (notifyStudent ? " The student will see your response." : ""),
+                    rows + " complaint updated." + (notifyStudent ? " The student will see your response." : "") + liveNote,
                     "Saved", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
                 LoadComplaints(complaintId); // refresh the grid with the new database values
@@ -279,6 +282,31 @@ namespace StudentComplaintTracking.Forms
             catch (SqlException ex)
             {
                 DbErrors.Show(this, "The complaint could not be deleted. Nothing was changed.", ex);
+            }
+        }
+
+        private async Task<string> SendLiveNotificationAsync(int complaintId, string status, string response)
+        {
+            if (!ComplaintServer.Instance.IsRunning)
+                return "";
+
+            try
+            {
+                var owner = await ComplaintQueries.GetComplaintOwnerAsync(complaintId);
+                if (owner == null)
+                    return "";
+
+                string text = "Your complaint " + owner.Value.Code + " \"" + owner.Value.Title + "\" is now " + status + "." +
+                              (response != "" ? " Response: " + response : "");
+                int delivered = await ComplaintServer.Instance.NotifyStudentAsync(owner.Value.StudentId, text);
+
+                return delivered > 0
+                    ? Environment.NewLine + "A live notification was sent to the student's open app."
+                    : Environment.NewLine + "The student is not connected to the live server right now.";
+            }
+            catch (SqlException ex)
+            {
+                return Environment.NewLine + "The live notification could not be prepared: " + DbErrors.Describe(ex);
             }
         }
 
