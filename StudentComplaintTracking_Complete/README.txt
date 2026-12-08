@@ -29,10 +29,3 @@ NAVIGATION
   Login -> Admin Login -> Admin Dashboard -> Manage Complaints
 
 See the README.md in the repository root for the full feature list and a test checklist.
-
-MULTITHREADING AND NETWORK (latest version)
-  Admin Dashboard -> Reports & Import : parallel report, CSV import, progress and cancel
-  Admin Dashboard -> Live Server (TCP): start the help desk server (default port 5050)
-  Student Dashboard -> Live Support   : connect to 127.0.0.1 : 5050 (or the server's IP)
-  Run the exe several times to have one server and two or more clients.
-  WinFormsApp1.exe --server  starts only the server, WinFormsApp1.exe --client only the client.

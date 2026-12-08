@@ -4,11 +4,6 @@ CS312 – Modern Development Tools · Project #10 (تسجيل الشكاوى و�
 
 A Windows Forms desktop app (C#, .NET 8) with a SQL Server database (ADO.NET). Students submit complaints and track their status, and admins review, update and manage them.
 
-The latest version adds:
-
-- **Multithreading / async module:** *Reports & Data Tools*, with a parallel analysis report and bulk CSV import that both show progress and can be cancelled.
-- **TCP Client/Server module:** the admin runs the *Live Help Desk Server*; students connect with the *Live Support* client to check complaint status, get their complaint list and message the help desk. They also receive live notifications when an admin changes one of their complaints.
-
 ## ▶️ How to open and run
 
 1. Install **Visual Studio 2022** with the **.NET desktop development** workload and the **Data storage and processing** workload (it installs **SQL Server LocalDB**).
@@ -43,12 +38,9 @@ You can also run `StudentComplaintTracking_Complete/Database/StudentComplaintDB.
 Login  (checks the Students table)
 ├── Student ──► Student Dashboard
 │                ├── Submit Complaint
-│                ├── My Complaints
-│                └── Live Support            (TCP client)
+│                └── My Complaints
 └── Admin ────► Admin Login (checks the Admins table) ──► Admin Dashboard
-                                                             ├── Manage Complaints
-                                                             ├── Reports & Import   (multithreading)
-                                                             └── Live Server (TCP)  (TCP server)
+                                                             └── Manage Complaints
 ```
 
 ## 🗄️ Database design
@@ -129,97 +121,13 @@ All custom drawing is in `GdiHelpers.cs` (shared) plus a `SetupGraphics()` metho
 
 **Techniques used:** `Paint` event and `Graphics`, `Invalidate()` redraws, `SolidBrush`, `LinearGradientBrush`, `Pen` (dash styles, round caps), `FillPie`, `DrawArc`, `FillEllipse`, `DrawLine(s)`, `FillRectangle`, `DrawString`, `GraphicsPath` (rounded shapes), owner-drawn controls (`CellPainting`, `DrawItem`), double buffering, and printing with `PrintDocument` + `PrintPreviewDialog`.
 
-## ⚙️ Multithreading and asynchronous programming
-
-Open it from **Admin Dashboard → Reports & Import** (`Reports/`).
-
-| Requirement | Where / how |
-|---|---|
-| Long-running background work | **Generate Report**: loads every complaint with async ADO.NET (`OpenAsync`, `ExecuteReaderAsync`, `ReadAsync`), then analyses them with **4 worker tasks** (`Task.Run`). It counts per category, open/resolved, overdue (open more than 7 days), average resolution time and the most common words (`Reports/ReportBuilder.cs`). **Import CSV**: imports many complaints with **3 parallel workers**; every row is validated and saved in its own transaction (`Reports/CsvImporter.cs`) |
-| Creating and starting a `Thread` | **Create Sample CSV** writes a test file on a dedicated `new Thread(...)` with `IsBackground = true` |
-| `async` / `await`, `Task`, `Task.Run` | all buttons use `async void` event handlers; the Admin Dashboard statistics load with `Task.Run`; the report is saved with `File.WriteAllTextAsync` |
-| Responsive GUI | the window can be moved and other screens used while a job runs; there is no `Thread.Sleep`, `.Wait()` or `.Result` on the UI thread |
-| Thread-safe GUI updates | `IProgress<T>` / `Progress<T>` (report and import), `InvokeRequired` + `Invoke` (sample-file progress), `InvokeRequired` + `BeginInvoke` (sample-file finish, server log, client list, client messages). Cross-thread checking is **not** disabled |
-| Progress reporting | `ProgressBar` + status label with %: Ready → Processing → In progress → Completed / Cancelled / Failed. The values are the real number of processed rows |
-| Cancellation | `CancellationTokenSource`, `Cancel()`, `ThrowIfCancellationRequested()`, `OperationCanceledException`; the buttons are restored and the job can be started again. Closing the window cancels running jobs first |
-| Synchronization | `lock` protects the shared report result (category counters, word counts, overdue list), the import's shared "next line" index and counters, the server's connected-client list and its message counters. `Interlocked` is used for the processed counter |
-| Exception handling | `try / catch / finally` with separate `OperationCanceledException`, `SqlException`, `IOException`, `InvalidDataException`; no empty catch blocks; the GUI is restored in `finally` |
-
-**Test it:** set *Rows* to 5000 → **Create Sample CSV…** → **Import CSV…** (choose the file) → watch the progress, move the window, press **Cancel**, then import again. The invalid sample rows (unknown student / category) are listed with the reason. Then press **Generate Report**.
-
-## 🌐 Network application (TCP Client/Server)
-
-All network code is in `StudentComplaintTracking_Complete/Network/`.
-
-| File | Purpose |
-|---|---|
-| `NetHelper.cs` | message framing: every message is `[4-byte length][UTF-8 bytes]`, sent with `WriteAsync` and read with `ReadAsync` (`Encoding.UTF8.GetBytes / GetString`) |
-| `ComplaintServer.cs` | `TcpListener` server: `Start()`, `AcceptTcpClientAsync()`, one `Task` per client, connected-client list protected by `lock`, `SemaphoreSlim` per client so concurrent sends never mix bytes, broadcast, notifications, `Stop()` |
-| `ServerForm.cs` | server window (admin) |
-| `ClientForm.cs` | client window (student): `TcpClient`, `ConnectAsync()`, `GetStream()`, asynchronous receive loop |
-| `Data/ComplaintQueries.cs` | async database queries used by the server |
-
-### Protocol (text messages `TYPE|data`)
-
-| Client → Server | Server → Client |
-|---|---|
-| `HELLO|S1001` identify (checked in the Students table) | `WELCOME|Ahmed Hassan` or `ERROR|...` |
-| `STATUS|C005` status of one of my complaints | `STATUS|C005 "..." is In Progress ... Response: ...` |
-| `LIST|` my complaints | `LIST|` rows (shown in a DataGridView) |
-| `MSG|text` message to the help desk | `ACK|Your message was received ... at 14:05:12` |
-| `BYE|` disconnect | `NOTIFY|` (admin saved a change in Manage Complaints), `BROADCAST|` (announcement), `ADMIN|` (direct reply), `SHUTDOWN|` (server stopping) |
-
-### Start the server
-
-1. Run the app → **Admin** → `admin` / `admin123` → **Live Server (TCP)**.
-2. Address: *All network interfaces (0.0.0.0)*, or *Localhost only (127.0.0.1)*. Port: **5050** (default).
-3. Press **Start Server**. The window shows this computer's IP addresses. Closing the window only hides it, so the server keeps running while you use the other admin screens, and the sidebar shows the server state. **Stop Server** (or logging out) stops it and disconnects all clients.
-
-### Connect a client
-
-1. Start a **second instance** of the app: in Visual Studio right-click the project → *Debug → Start New Instance*, or run `bin\Debug\net8.0-windows\WinFormsApp1.exe` again.
-2. Log in as a student (e.g. `S1001` / `student123`) → **Live Support**.
-3. Server IP: `127.0.0.1` (same computer) or the server's IP shown in the server window (another computer on the same network; allow the port in Windows Firewall). Port: `5050`. Press **Connect**.
-4. Start a third instance and log in as `S1002` for a second simultaneous client.
-
-### Separate Server / Client applications
-
-The same project can also start directly as the server or as the client (launch profiles in `Properties/launchSettings.json`; choose them from the green ▶ button's drop-down in Visual Studio):
-
-```
-WinFormsApp1.exe --server     Live Help Desk Server only
-WinFormsApp1.exe --client     Live Support client only (type the student ID; this computer needs no database)
-```
-
-| Requirement | Where / how |
-|---|---|
-| Multi-client | every accepted client runs in its own `Task`; the grid lists each client (ID, student, endpoint, time, message count); a client that disconnects is removed and the others keep working |
-| Bidirectional, continuous | one connection per session; the client and the server both run asynchronous receive loops; status / list / message requests and pushed notifications all use the same connection |
-| Disconnection detection | `ReadAsync` returning 0 = remote side closed; `IOException` = connection lost; the server sends `SHUTDOWN` before stopping |
-| Logging | Server Started / Listening / Stopped, Client Connected / Disconnected, every message received, sent, broadcast, and errors, plus message counters. The client shows a timestamped history |
-| Validation | empty server address, invalid port, invalid student ID, invalid complaint code, empty message, sending while not connected, starting a running server, connecting twice, port already in use. Buttons are enabled/disabled by connection state |
-| Errors | `SocketException` (server not running, wrong address/port, port in use), `IOException`, `OperationCanceledException` (5-second connect timeout), `ObjectDisposedException`; the GUI and connection state are restored |
-| Graceful shutdown | `CancellationTokenSource` stops receive / accept loops, `TcpListener.Stop()`, `TcpClient.Close()`; closing the app stops the server and closes client connections |
-
-### Network test checklist
-
-1. Start the server on port 5050 → log shows *Server started* and *Server listening*.
-2. Start the server again in another instance on 5050 → *port already in use* message.
-3. Connect two students (S1001, S1002) → both appear in *Connected Clients*.
-4. Client: **Get My Complaints**, click a row → **Check Status**; send a message → confirmation appears.
-5. Server: write an announcement → **Broadcast** → both clients receive it. Select one client → **Reply to Selected Student**.
-6. Admin: **Manage Complaints** → change a complaint of S1001 → *Save Changes* → S1001's client shows a NOTIFICATION and refreshes its list.
-7. Disconnect / close one client → the other keeps working.
-8. **Stop Server** → clients show *The server was stopped*. Start again → clients reconnect.
-9. Connect to a wrong port or IP → a clear error, no crash.
-
 ## 📁 Repository structure
 
 ```
 StudentComplaintTracking_Complete/   ← the final project (open this)
 ├── StudentComplaintTracking.sln
 ├── WinFormsApp1.csproj
-├── Program.cs                       entry point (creates the database if needed, opens LoginForm; --server / --client)
+├── Program.cs                       entry point (creates the database if needed, opens LoginForm)
 ├── Database/
 │   └── StudentComplaintDB.sql       tables, keys, constraints and sample data
 ├── Data/                            ADO.NET database module
@@ -229,17 +137,7 @@ StudentComplaintTracking_Complete/   ← the final project (open this)
 │   ├── DatabaseInitializer.cs       creates the database on first start
 │   ├── AuthService.cs               student / admin login checks
 │   ├── Session.cs                   logged-in user
-│   ├── ComplaintRepository.cs       CRUD, search/filter, transactions, statistics
-│   └── ComplaintQueries.cs          async queries (network server and report)
-├── Network/                         TCP module
-│   ├── NetHelper.cs                 message framing (length prefix + UTF-8)
-│   ├── ComplaintServer.cs           TcpListener server, client list, broadcast, notifications
-│   ├── ServerForm.*                 server window
-│   └── ClientForm.*                 client window
-├── Reports/                         multithreading module
-│   ├── ReportBuilder.cs             parallel report (Task.Run workers + lock)
-│   ├── CsvImporter.cs               parallel CSV import + sample file writer
-│   └── ReportCenterForm.*           Reports & Data Tools window
+│   └── ComplaintRepository.cs       CRUD, search/filter, transactions, statistics
 ├── GdiHelpers.cs                    shared GDI+ drawing (charts, badges, tracker, printing)
 ├── studentcomplaint.*               Login screen
 ├── AdminLoginForm.*                 Admin login

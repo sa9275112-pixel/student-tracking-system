@@ -4,8 +4,6 @@ using Microsoft.Data.SqlClient;
 using Student_Dashboard;
 using StudentComplaintTracking.Data;
 using StudentComplaintTracking.Gdi;
-using StudentComplaintTracking.Network;
-using StudentComplaintTracking.Reports;
 
 namespace StudentComplaintTracking.Forms
 {
@@ -17,12 +15,6 @@ namespace StudentComplaintTracking.Forms
     {
         private readonly WinFormsApp1.LoginForm _loginForm;
         private ManageComplaintsForm? _manageComplaintsForm;
-        private ReportCenterForm? _reportForm;
-        private ServerForm? _serverForm;
-        private readonly Button _btnReports = new Button();
-        private readonly Button _btnLiveServer = new Button();
-        private readonly Label _lblServerState = new Label();
-        private int _loadVersion;
 
         /// <summary>Data binding: the "Recent Complaints" grid shows this BindingSource.</summary>
         private readonly BindingSource _recentSource = new BindingSource();
@@ -41,11 +33,10 @@ namespace StudentComplaintTracking.Forms
             SetupGrid();
             SetupInsightsLabel();
             SetupGraphics();
-            SetupToolButtons();
 
             // Reload every time the dashboard becomes visible (for example when coming back
             // from Manage Complaints), so it always shows the latest database state.
-            VisibleChanged += async (s, e) => { if (Visible) await LoadDataAsync(); };
+            VisibleChanged += (s, e) => { if (Visible) LoadData(); };
         }
 
         // ───────────── Database ─────────────
@@ -78,145 +69,31 @@ namespace StudentComplaintTracking.Forms
         }
 
         /// <summary>Reads the recent complaints and all statistics from the database and refreshes the screen.</summary>
-        private async Task LoadDataAsync()
+        private void LoadData()
         {
-            int version = ++_loadVersion;
-            _lblInsights.Text = "Loading statistics...";
-
             try
             {
-                var data = await Task.Run(() => new
-                {
-                    Recent = ComplaintRepository.Search(null, null, null, null, 8),
-                    ByStatus = ComplaintRepository.CountByStatus(),
-                    ByCategory = ComplaintRepository.CountByCategory(),
-                    Total = ComplaintRepository.CountAll(),
-                    AverageDays = ComplaintRepository.AverageResolutionDays(),
-                    TopCategory = ComplaintRepository.MostFrequentCategory()
-                });
+                _recentSource.DataSource = ComplaintRepository.Search(null, null, null, null, 8);
+                _statusCounts = ComplaintRepository.CountByStatus();
+                _categoryCounts = ComplaintRepository.CountByCategory();
 
-                if (version != _loadVersion || IsDisposed)
-                    return;
+                int total = ComplaintRepository.CountAll();
+                UpdateSummaryCards(total);
 
-                _recentSource.DataSource = data.Recent;
-                _statusCounts = data.ByStatus;
-                _categoryCounts = data.ByCategory;
-                UpdateSummaryCards(data.Total);
-
+                double? averageDays = ComplaintRepository.AverageResolutionDays();
+                string? topCategory = ComplaintRepository.MostFrequentCategory();
                 _lblInsights.Text =
-                    "Avg. resolution time: " + (data.AverageDays.HasValue ? data.AverageDays.Value.ToString("0.0") + " days" : "n/a") +
-                    "   |   Most frequent category: " + (data.TopCategory ?? "n/a");
+                    "Avg. resolution time: " + (averageDays.HasValue ? averageDays.Value.ToString("0.0") + " days" : "n/a") +
+                    "   |   Most frequent category: " + (topCategory ?? "n/a");
             }
             catch (SqlException ex)
             {
-                _lblInsights.Text = "Statistics could not be loaded.";
                 DbErrors.Show(this, "The dashboard data could not be loaded.", ex);
                 return;
             }
 
             pnlChartStatus.Invalidate();
             pnlChartCategory.Invalidate();
-        }
-
-        private void SetupToolButtons()
-        {
-            StyleSidebarButton(_btnReports, "Reports && Import", 263);
-            StyleSidebarButton(_btnLiveServer, "Live Server (TCP)", 319);
-            _btnReports.Click += (s, e) => ShowReports();
-            _btnLiveServer.Click += (s, e) => ShowLiveServer();
-
-            _lblServerState.BackColor = Color.Transparent;
-            _lblServerState.ForeColor = Color.FromArgb(203, 213, 225);
-            _lblServerState.Font = new Font("Segoe UI", 8.5F);
-            _lblServerState.Location = new Point(20, 365);
-            _lblServerState.Size = new Size(180, 40);
-            pnlSidebar.Controls.Add(_lblServerState);
-
-            ComplaintServer.Instance.RunningChanged += ServerStateChanged;
-            ComplaintServer.Instance.ClientsChanged += ServerClientsChanged;
-            FormClosed += (s, e) =>
-            {
-                ComplaintServer.Instance.RunningChanged -= ServerStateChanged;
-                ComplaintServer.Instance.ClientsChanged -= ServerClientsChanged;
-            };
-            UpdateServerLabel();
-        }
-
-        private void StyleSidebarButton(Button button, string text, int top)
-        {
-            button.BackColor = btnManageComplaints.BackColor;
-            button.Cursor = Cursors.Hand;
-            button.FlatStyle = FlatStyle.Flat;
-            button.FlatAppearance.BorderColor = Color.FromArgb(190, 198, 230);
-            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(40, 52, 140);
-            button.Font = new Font("Segoe UI", 10F);
-            button.ForeColor = Color.White;
-            button.Location = new Point(20, top);
-            button.Size = new Size(180, 40);
-            button.Text = text;
-            button.UseVisualStyleBackColor = false;
-            pnlSidebar.Controls.Add(button);
-        }
-
-        private void ServerStateChanged(bool running)
-        {
-            ShowServerState();
-        }
-
-        private void ServerClientsChanged()
-        {
-            ShowServerState();
-        }
-
-        private void ShowServerState()
-        {
-            if (IsDisposed || !IsHandleCreated)
-                return;
-
-            if (InvokeRequired)
-            {
-                BeginInvoke(new Action(ShowServerState));
-                return;
-            }
-
-            UpdateServerLabel();
-        }
-
-        private void UpdateServerLabel()
-        {
-            ComplaintServer server = ComplaintServer.Instance;
-            _lblServerState.Text = server.IsRunning
-                ? "Server: running on port " + server.Port + Environment.NewLine + server.GetClients().Count + " client(s) connected"
-                : "Server: stopped";
-        }
-
-        private void ShowReports()
-        {
-            if (_reportForm == null || _reportForm.IsDisposed)
-                _reportForm = new ReportCenterForm();
-
-            _reportForm.Show();
-            _reportForm.Activate();
-        }
-
-        private void ShowLiveServer()
-        {
-            if (_serverForm == null || _serverForm.IsDisposed)
-                _serverForm = new ServerForm();
-
-            _serverForm.Show();
-            _serverForm.Activate();
-        }
-
-        public void CloseToolWindows()
-        {
-            if (_reportForm != null && !_reportForm.IsDisposed)
-                _reportForm.Close();
-
-            if (_serverForm != null && !_serverForm.IsDisposed)
-                _serverForm.CloseAndStop();
-            else if (ComplaintServer.Instance.IsRunning)
-                _ = ComplaintServer.Instance.StopAsync();
         }
 
         // ───────────── GDI+ / Graphics / Visualization ─────────────
