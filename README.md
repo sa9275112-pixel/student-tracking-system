@@ -37,6 +37,18 @@ The default connection is `Server=(localdb)\MSSQLLocalDB;Database=StudentComplai
 
 You can also run `StudentComplaintTracking_Complete/Database/StudentComplaintDB.sql` by hand in SSMS / Azure Data Studio. Running it again recreates the database with the original sample data.
 
+## 🚀 Quick reference (build, run, server, client, IP / port)
+
+| Topic | Summary |
+|---|---|
+| Build / run | Open `StudentComplaintTracking_Complete/StudentComplaintTracking.sln` in Visual Studio 2022 (.NET 8), press **F5** |
+| Database setup | Automatic on first start (SQL Server LocalDB, database `StudentComplaintDB`); see *How to open and run* |
+| Start the server | Admin login → **Live Server (TCP)** → **Start Server** (or run with `--server`) |
+| Connect a client | Student login → **Live Support** → enter server IP and port → **Connect** (or run with `--client`) |
+| IP / port | Server: `0.0.0.0` (all interfaces) or `127.0.0.1`, port **5050** by default. Client: server IP (`127.0.0.1` on the same computer), port `5050`. Open the port in Windows Firewall for other computers |
+| Multithreading / async | Parallel report and CSV import with `Task.Run`, `Thread`, `async/await`, `IProgress<T>`, cancellation and `lock` (details below) |
+| Network features | TCP server with several clients, length-prefixed messages, broadcast, live notifications, logging, graceful shutdown (details below) |
+
 ## 🧭 Screens and navigation
 
 ```

@@ -159,7 +159,7 @@ namespace StudentComplaintTracking.Reports
                 }
                 SampleFinished(text, Orange);
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            catch (Exception ex)
             {
                 SampleFinished("Failed: " + ex.Message, Red);
             }
