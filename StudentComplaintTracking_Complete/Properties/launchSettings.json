@@ -1,0 +1,15 @@
+{
+  "profiles": {
+    "Full application": {
+      "commandName": "Project"
+    },
+    "Server only": {
+      "commandName": "Project",
+      "commandLineArgs": "--server"
+    },
+    "Client only": {
+      "commandName": "Project",
+      "commandLineArgs": "--client"
+    }
+  }
+}

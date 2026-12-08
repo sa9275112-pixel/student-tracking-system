@@ -4,6 +4,7 @@ using StudentComplaints;
 using StudentComplaintTracking.Data;
 using StudentComplaintTracking.Forms;
 using StudentComplaintTracking.Gdi;
+using StudentComplaintTracking.Network;
 namespace Student_Dashboard
 {
     public partial class StudentDashboard : Form
@@ -11,6 +12,8 @@ namespace Student_Dashboard
         private readonly Form? _loginForm;
         private SubmitComplaintForm? _submitComplaintForm;
         private MyComplaints? _myComplaintsForm;
+        private ClientForm? _liveSupportForm;
+        private readonly Button _btnLiveSupport = new Button();
 
         /// <summary>Data binding: the grid shows this BindingSource, which wraps the DataTable loaded from the database.</summary>
         private readonly BindingSource _recentSource = new BindingSource();
@@ -25,6 +28,7 @@ namespace Student_Dashboard
             InitializeComponent();
             btnMyComplaints.Click += btnMyComplaints_Click;
             AddDashboardSections();
+            AddLiveSupportButton();
 
             lblWelcome.Text = "Welcome Back, " + (Session.StudentName ?? "Student") + "!";
 
@@ -74,9 +78,40 @@ namespace Student_Dashboard
             }
         }
 
+        private void AddLiveSupportButton()
+        {
+            _btnLiveSupport.BackColor = Color.DarkSlateBlue;
+            _btnLiveSupport.Cursor = Cursors.Hand;
+            _btnLiveSupport.FlatStyle = FlatStyle.Flat;
+            _btnLiveSupport.Font = new Font("Segoe UI", 10F);
+            _btnLiveSupport.ForeColor = Color.White;
+            _btnLiveSupport.Location = new Point(20, 290);
+            _btnLiveSupport.Size = new Size(179, 40);
+            _btnLiveSupport.Text = "Live Support";
+            _btnLiveSupport.UseVisualStyleBackColor = false;
+            _btnLiveSupport.Click += (s, e) => ShowLiveSupport();
+            pnlSidebar.Controls.Add(_btnLiveSupport);
+        }
+
+        public void ShowLiveSupport()
+        {
+            if (_liveSupportForm == null || _liveSupportForm.IsDisposed)
+                _liveSupportForm = new ClientForm(Session.StudentId);
+
+            _liveSupportForm.Show();
+            _liveSupportForm.Activate();
+        }
+
+        private void CloseLiveSupport()
+        {
+            if (_liveSupportForm != null && !_liveSupportForm.IsDisposed)
+                _liveSupportForm.CloseForLogout();
+        }
+
         /// <summary>Closes this dashboard together with the screens it opened (used when another user logs in).</summary>
         public void DisposeWithChildren()
         {
+            CloseLiveSupport();
             if (_submitComplaintForm != null && !_submitComplaintForm.IsDisposed)
                 _submitComplaintForm.Dispose();
             if (_myComplaintsForm != null && !_myComplaintsForm.IsDisposed)
@@ -247,6 +282,7 @@ namespace Student_Dashboard
         public void LogoutToLogin()
         {
             Session.SignOutStudent();
+            CloseLiveSupport();
 
             if (_myComplaintsForm != null && !_myComplaintsForm.IsDisposed)
                 _myComplaintsForm.Hide();

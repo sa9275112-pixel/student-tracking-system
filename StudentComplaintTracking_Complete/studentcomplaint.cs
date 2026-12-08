@@ -85,6 +85,7 @@ namespace WinFormsApp1
             if (_adminDashboardForm != null && !_adminDashboardForm.IsDisposed)
             {
                 _adminDashboardForm.HideManageComplaints();
+                _adminDashboardForm.CloseToolWindows();
                 _adminDashboardForm.Hide();
             }
 
