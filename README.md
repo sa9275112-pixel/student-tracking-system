@@ -9,6 +9,83 @@ The latest version adds:
 - **Multithreading / async module:** *Reports & Data Tools*, with a parallel analysis report and bulk CSV import that both show progress and can be cancelled.
 - **TCP Client/Server module:** the admin runs the *Live Help Desk Server*; students connect with the *Live Support* client to check complaint status, get their complaint list and message the help desk. They also receive live notifications when an admin changes one of their complaints.
 
+## 📋 Problem Definition & Requirements
+
+**Project Name:** Student Complaint Tracking System
+
+**Project Description:** A Windows Forms desktop application (C#, .NET 8) with a SQL Server database. Students submit complaints and follow their status. Administrators review, assign, answer, analyse and report on them. They also talk to students live through a TCP help-desk server.
+
+### Problem Definition
+
+Universities receive many student complaints about teaching, registration, fees, facilities and IT services. Without a dedicated system:
+
+- **There is no central record.** Complaints sent by e-mail, on paper or verbally get lost or forgotten.
+- **There is no transparency.** Students cannot see whether their complaint was received, is being handled or was resolved.
+- **Handling is slow and unorganised.** Staff cannot easily filter by status, category or priority, or assign a complaint to the right department.
+- **There are no statistics.** Nobody can easily tell how many complaints are open, which category is most frequent or how long resolution takes.
+- **There is no fast communication.** Replies are sent one by one, and there is no quick way to reach a waiting student.
+- **Bulk work is manual.** Large batches of complaints must be typed in one by one, and long reports freeze the application.
+
+### Project Objectives
+
+1. Store every complaint and every status change reliably in one database.
+2. Let students submit complaints and track their progress at any time.
+3. Give administrators tools to search, filter, update, assign and delete complaints safely (with transactions).
+4. Turn the data into statistics, charts and printable reports.
+5. Keep the interface responsive during heavy work (background tasks, progress and cancellation).
+6. Provide live communication between the help desk and students over TCP (status requests, notifications and announcements).
+
+### Target Users & Main Actors
+
+| Actor | Role in the system |
+|---|---|
+| **Student** | Logs in, submits complaints, follows their status and responses, connects to Live Support to ask about a complaint, message the help desk and receive notifications |
+| **Administrator / Help Desk staff** | Logs in to the admin side, manages all complaints, views statistics and charts, generates reports, imports complaints, runs the Live Help Desk Server and replies to or broadcasts to students |
+| **University departments** (indirect) | Receive the complaints assigned to them (Academic Affairs, IT, Finance …) |
+
+### Main Functional Requirements
+
+| # | Requirement |
+|---|---|
+| FR1 | Students and administrators log in with their own credentials (passwords stored as SHA-256 hashes) |
+| FR2 | A student submits a complaint with title, description, category, priority and an optional attachment |
+| FR3 | A student views their complaints, their current status and the latest admin response |
+| FR4 | The admin searches complaints by text and filters by status, category and priority |
+| FR5 | The admin updates status, priority and assigned department and writes a response (saved with history in one transaction) |
+| FR6 | The admin deletes a complaint together with its history (one transaction) |
+| FR7 | Dashboards show summary cards, charts and statistics calculated from the database, and screens can be printed |
+| FR8 | The admin generates an analysis report in the background with progress and cancellation, and saves it to a file |
+| FR9 | The admin imports complaints from a CSV file in the background with validation, progress and cancellation |
+| FR10 | The admin starts and stops a TCP help-desk server that accepts several students at the same time |
+| FR11 | A connected student requests a complaint's status or their complaint list and sends messages to the help desk |
+| FR12 | The server confirms messages, replies to one student, broadcasts announcements and pushes a notification when a complaint is updated |
+| FR13 | All input is validated and all database, file and network errors are shown clearly without crashing |
+
+## 🧩 Main Project Modules & Features
+
+| Module | Main features | Details |
+|---|---|---|
+| Login & Session | Student and admin login, input validation, hashed passwords | *Screens and navigation* |
+| Student module | Dashboard (cards, progress ring), Submit Complaint, My Complaints (status tracker) | *Screens and navigation*, *GDI+* |
+| Admin module | Dashboard (charts, statistics, print), Manage Complaints (search, filter, update, delete) | *Database module* |
+| Database module (ADO.NET) | CRUD, parameterized queries, transactions, data binding, statistics | *Database design*, *Database module* |
+| Graphics (GDI+) | Donut and bar charts, badges, progress ring, status tracker, print preview | *GDI+ / Graphics / Visualization* |
+| Reports & Data Tools | Parallel analysis report, CSV import, sample-file thread, progress, cancellation | *Multithreading and asynchronous programming* |
+| Live Help Desk (TCP) | Multi-client server, student client, status requests, messages, broadcast, live notifications | *Network application* |
+
+## 🛠️ Technologies Used
+
+| Item | Used in the project |
+|---|---|
+| Language / platform | C# 12, .NET 8, Windows Forms |
+| IDE | Visual Studio 2022 |
+| Database | Microsoft SQL Server LocalDB (created automatically on first start), T-SQL script |
+| Data access | ADO.NET: `SqlConnection`, `SqlCommand`, `SqlParameter`, `SqlDataReader`, `SqlDataAdapter`, `DataTable`, `BindingSource`, `SqlTransaction` (NuGet `Microsoft.Data.SqlClient`) |
+| Graphics | GDI+ (`Graphics`, brushes, pens, `GraphicsPath`, `PrintDocument`) |
+| Concurrency | `Task`, `Task.Run`, `async` / `await`, `Thread`, `lock`, `Interlocked`, `SemaphoreSlim`, `CancellationToken`, `IProgress<T>` |
+| Networking | TCP sockets: `TcpListener`, `TcpClient`, `NetworkStream`, UTF-8 length-prefixed text messages |
+| Version control | Git and GitHub |
+
 ## ▶️ How to open and run
 
 1. Install **Visual Studio 2022** with the **.NET desktop development** workload and the **Data storage and processing** workload (it installs **SQL Server LocalDB**).
