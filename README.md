@@ -265,3 +265,7 @@ StudentComplaintTracking_Complete/   ← the final project (open this)
 
 archive/                             older versions, kept for reference
 ```
+
+## Documentation
+
+The project documentation (introduction, problem definition, proposed solution, GUI, events, visualizations, database design, networking and threads) is in `StudentComplaintTracking_Complete/Documentation/` as `Documentation.pdf` and `Documentation.docx`.
